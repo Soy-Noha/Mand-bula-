@@ -99,7 +99,7 @@ for(const [top,hw] of [[2,7],[10,11],[18,14]])for(let j=0;j<14;j++){const w=hw*j
 
 /* ---------- estado ---------- */
 const P={x:START.x,y:START.y,a:0,step:0,hp:100,food:100,water:100};
-const STACK={herramienta:1,madera:1000,piedra:1000,tela:1000,bayas:20,agua:20,botella:20,municion:128,chatarra:1000,vendaje:20,cuero:1000,carne:20,asada:20,arco:1,flecha:128},drops=[];
+const STACK={herramienta:1,madera:1000,piedra:1000,tela:1000,bayas:20,agua:20,botella:20,municion:128,chatarra:1000,vendaje:20,engranaje:100,muelle:100,tuberia:100,cuero:1000,carne:20,asada:20,arco:1,flecha:128},drops=[];
 const tool=()=>({k:'herramienta',n:1}),pack=Array(24).fill(null);
 const count=k=>[...BAR,...pack].reduce((t,x)=>t+(x&&x.k===k?x.n:0),0);
 const room=k=>[...BAR,...pack].reduce((t,x)=>t+(!x?STACK[k]:x.k===k?STACK[k]-x.n:0),0);
@@ -138,7 +138,7 @@ function craft(){
 const dark=()=>Math.max(0,Math.min(.85,.35-Math.cos(time/120*Math.PI*2)*.7));
 let slot=0,cool=0,holding=null,texts=[],time=0;
 const blocked=(x,y)=>x<8||y<8||x>WW-8||y>WH-8||!map[y/T|0][x/T|0]||
-  builds.some(s=>solid(s)&&ov(body(x,y),rc(s)))||
+  builds.some(s=>solid(s)&&ov(body(x,y),rc(s)))||(typeof ruins!=='undefined'&&ruinAt(body(x,y)))||
   around(x,y,16).some(n=>!n.back&&!n.bush&&!n.bottle&&Math.hypot(n.x-x,n.y-y)<(n.tree?9:11));
 for(let i=0;i<nodes.length;i++)if(Math.hypot(nodes[i].x-P.x,nodes[i].y-P.y)<30)nodes.splice(i--,1);
 const CH=128,cells=new Map(),busy=new Set();
@@ -148,7 +148,7 @@ function around(x,y,r){
   for(let j=(y-r)/CH|0;j<=((y+r)/CH|0);j++)for(let i=(x-r)/CH|0;i<=((x+r)/CH|0);i++){const c=cells.get(i+j*1000);if(c)out.push(...c)}
   return out;
 }
-const target=()=>{let best=null,d=28;for(const n of around(P.x,P.y,32)){const k=Math.hypot(n.x-P.x,n.y-P.y);if(!n.back&&k<d){d=k;best=n}}for(const n of builds)if(n.type==='puerta'||n.type==='cofre'){const k=Math.hypot(n.x-P.x,n.y-P.y);if(k<d){d=k;best=n}}for(const n of animals){if(n.gone)continue;const k=Math.hypot(n.x-P.x,n.y-P.y)*(n.dead?1:.7);if(k<d){d=k;best=n}}for(const n of npcs){if(n.gone)continue;const k=Math.hypot(n.x-P.x,n.y-P.y)*(n.dead?1:.7);if(k<d){d=k;best=n}}for(const n of drops){const k=Math.hypot(n.x-P.x,n.y-P.y)*(n.type==='flecha'?.6:1);if(k<d){d=k;best=n}}return best};
+const target=()=>{let best=null,d=28;for(const n of around(P.x,P.y,32)){const k=Math.hypot(n.x-P.x,n.y-P.y);if(!n.back&&k<d){d=k;best=n}}for(const n of builds)if(n.type==='puerta'||n.type==='cofre'){const k=Math.hypot(n.x-P.x,n.y-P.y);if(k<d){d=k;best=n}}for(const n of animals){if(n.gone)continue;const k=Math.hypot(n.x-P.x,n.y-P.y)*(n.dead?1:.7);if(k<d){d=k;best=n}}for(const n of npcs){if(n.gone)continue;const k=Math.hypot(n.x-P.x,n.y-P.y)*(n.dead?1:.7);if(k<d){d=k;best=n}}for(const n of crates){if(n.back)continue;const k=Math.hypot(n.x-P.x,n.y-P.y);if(k<d){d=k;best=n}}for(const n of drops){const k=Math.hypot(n.x-P.x,n.y-P.y)*(n.type==='flecha'?.6:1);if(k<d){d=k;best=n}}return best};
 
 /* ---------- construcción ---------- */
 const C=40,builds=[],COST={cimiento:10,pared:8,puerta:6,techo:8,cofre:12,saco:15};
@@ -190,7 +190,7 @@ function ghost(){
   else if(type==='pared'||type==='puerta')ok=!!(cell('cimiento',g.ex,g.ey)||cell('cimiento',g.ex-(g.h?0:1),g.ey-(g.h?1:0)))&&
     !wallAt(g.ex,g.ey,g.h)&&!ov(r,body())&&!builds.some(s=>(s.type==='cofre'||s.type==='saco')&&ov(r,rc(s)));
   else ok=land&&clear()&&(type==='saco'||!ov(r,body()))&&!builds.some(s=>s.type!=='cimiento'&&s.type!=='techo'&&ov(r,rc(s)));
-  g.ok=ok&&count('madera')>=COST[type];
+  g.ok=ok&&!ov(r,TOWN)&&!crates.some(c=>ov(r,[c.x-7,c.y-7,14,14]))&&count('madera')>=COST[type];
   return g;
 }
 function victim(){
@@ -270,7 +270,7 @@ const KEY='mandibula_partida';
 let wiped=false,saveT=0,ask=false;
 function save(){
   if(wiped)return;
-  try{localStorage.setItem(KEY,JSON.stringify({x:P.x,y:P.y,a:P.a,hp:P.hp,food:P.food,water:P.water,v:2,map:3,sick:P.sick,fauna:animals.flatMap((a,i)=>a.hp<SP[a.k].hp||a.dead||a.gone?[[i,a.x,a.y,a.hp,a.dead,a.gone,a.meat,a.hide]]:[]),pack,bar:BAR,slot,builds,fires,drops,time,
+  try{localStorage.setItem(KEY,JSON.stringify({x:P.x,y:P.y,a:P.a,hp:P.hp,food:P.food,water:P.water,v:2,map:3,sick:P.sick,loot:crates.flatMap((c,i)=>c.back||c.hp<3?[[i,c.back,c.hp]]:[]),fauna:animals.flatMap((a,i)=>a.hp<SP[a.k].hp||a.dead||a.gone?[[i,a.x,a.y,a.hp,a.dead,a.gone,a.meat,a.hide]]:[]),pack,bar:BAR,slot,builds,fires,drops,time,
     nodes:[...busy].filter(n=>n.back).map(n=>[nodes.indexOf(n),n.back,n.hp])}))}catch(e){say('No se pudo guardar')}
 }
 function rescale(from2){ // partida de un mapa más pequeño
@@ -316,6 +316,8 @@ function load(){
     }
     if(d.map!==3)rescale(d.map===2);
     P.sick=d.sick||0;
+    for(const [i,back,hp] of d.loot||[])if(crates[i])Object.assign(crates[i],{back,hp});
+    if(ruinAt(body()))Object.assign(P,{x:TW.x,y:TW.y});
     for(const [i,x,y,hp,dead,gone,meat,hide] of d.fauna||[])if(animals[i])Object.assign(animals[i],{x,y,hp,dead,gone,meat,hide});
     for(const g of patrols)if(nearBase(g.x,g.y,600)||Math.hypot(g.x-P.x,g.y-P.y)<400){g.men.forEach(m=>m.gone=1);g.wait=5}
     for(const a of animals)if(!a.dead&&nearBase(a.x,a.y,300))a.gone=a.gone||1;
@@ -376,7 +378,7 @@ function tapSlot(inside){
   else{A[i]=y;B[j]=x}
   save();
 }
-const NAMES={herramienta:'Piedra*',tela:'Tela',madera:'Madera',piedra:'Piedra',bayas:'Bayas',agua:'Agua',botella:'Vacía',carne:'Cruda',asada:'Asada',cuero:'Cuero',arco:'Arco',chatarra:'Chatarra',municion:'Munición',vendaje:'Vendaje',flecha:'Flechas'};
+const NAMES={herramienta:'Piedra*',tela:'Tela',madera:'Madera',piedra:'Piedra',bayas:'Bayas',agua:'Agua',botella:'Vacía',carne:'Cruda',asada:'Asada',cuero:'Cuero',arco:'Arco',chatarra:'Chatarra',municion:'Munición',vendaje:'Vendaje',engranaje:'Engranaje',muelle:'Muelle',tuberia:'Tubería',flecha:'Flechas'};
 function drawSlots(){
   for(const c of grid()){
     const on=sel&&sel.a===c.a&&sel.i===c.i,x=c.a[c.i];
@@ -505,7 +507,7 @@ function shoot(){
   else if(x.d===10)say('El arco está por romperse');
   save();
 }
-const stops=(x,y)=>builds.some(q=>(q.type==='pared'||(q.type==='puerta'&&!q.open))&&ov([x-1,y-1,2,2],rc(q)))||
+const stops=(x,y)=>ruinAt([x-1,y-1,2,2])||builds.some(q=>(q.type==='pared'||(q.type==='puerta'&&!q.open))&&ov([x-1,y-1,2,2],rc(q)))||
   around(x,y,8).some(n=>n.tree&&!n.back&&Math.hypot(n.x-x,n.y-y)<6);
 function fall(f){ // la mitad de las flechas se puede recuperar
   if(!map[f.y/T|0]||!map[f.y/T|0][f.x/T|0]||Math.random()<.5)return;
@@ -543,17 +545,17 @@ const [foe,fx2]=mk(16,16);
 const spots=[];
 for(let y=20;y<MH;y+=40)for(let x=Math.ceil(PX(-81))+20;x<MW;x+=40)if(map[y][x]>=4)spots.push({x:x*T+8,y:y*T+8});
 const patrols=[],npcs=[],shots=[];
-const freeSpot=()=>{for(let i=0;i<20;i++){const q=spots[Math.random()*spots.length|0];if(Math.hypot(q.x-P.x,q.y-P.y)>900&&!nearBase(q.x,q.y,600))return q}};
+const freeSpot=()=>{for(let i=0;i<20;i++){const q=spots[Math.random()*spots.length|0];if(Math.hypot(q.x-P.x,q.y-P.y)>900&&!(typeof TW!=='undefined'&&Math.hypot(q.x-TW.x,q.y-TW.y)<700)&&!nearBase(q.x,q.y,600))return q}};
 function place(g,q){
   Object.assign(g,{hx:q.x,hy:q.y,x:q.x,y:q.y,t:0,alert:0,wait:0});
-  g.men.forEach((m,i)=>Object.assign(m,{x:q.x+i*12,y:q.y+(i&1)*12,hp:8,dead:0,gone:0,cd:1,a:0,hit:0,step:0}));
+  g.men.forEach((m,i)=>Object.assign(m,{x:q.x+i*12,y:q.y+(i&1)*12,hp:g.hp||8,burst:0,dead:0,gone:0,cd:1,a:0,hit:0,step:0}));
 }
 for(let i=0;i<30&&spots.length;i++){
   const g={men:Array.from({length:2+(Math.random()*2|0)},()=>({type:'npc'}))};
   g.men.forEach(m=>{m.g=g;npcs.push(m)});patrols.push(g);place(g,spots[Math.random()*spots.length|0]);
 }
 function sees(m){
-  const d=Math.hypot(P.x-m.x,P.y-m.y);if(d>130)return false;
+  const d=Math.hypot(P.x-m.x,P.y-m.y);if(d>(m.g.town?150:130))return false;
   for(let k=6;k<d-6;k+=4)if(stops(m.x+(P.x-m.x)*k/d,m.y+(P.y-m.y)*k/d))return false;
   return true;
 }
@@ -570,7 +572,7 @@ function step(m,x,y,v,dt){
 function updateNpcs(dt){
   for(const g of patrols){
     if(g.men.every(m=>m.gone)){
-      if((g.wait-=dt)<=0){const q=freeSpot();if(q)place(g,q);else g.wait=5}
+      if((g.wait-=dt)<=0){const q=g.town?(Math.hypot(TW.x-P.x,TW.y-P.y)>500&&TW):freeSpot();if(q)place(g,q);else g.wait=5}
       continue;
     }
     for(const m of g.men)if(m.dead&&(m.dead-=dt)<=0){m.dead=0;m.gone=1}
@@ -579,16 +581,17 @@ function updateNpcs(dt){
     if(!lead||Math.abs(lead.x-P.x)>600||Math.abs(lead.y-P.y)>600)continue;
     g.alert-=dt;g.t-=dt;
     if(alive.some(sees))Object.assign(g,{alert:8,x:P.x,y:P.y});
-    else if(g.alert<=0&&(g.t<=0||Math.hypot(g.x-lead.x,g.y-lead.y)<20)){g.t=12;g.x=g.hx+Math.random()*400-200;g.y=g.hy+Math.random()*400-200}
+    else if(g.alert<=0&&(g.t<=0||Math.hypot(g.x-lead.x,g.y-lead.y)<20)){g.t=12;const R2=g.town?150:200;g.x=g.hx+(Math.random()*2-1)*R2;g.y=g.hy+(Math.random()*2-1)*R2}
     alive.forEach((m,i)=>{
       m.cd-=dt;m.hit-=dt;
+      const fire=(spread,dmg)=>{const a=m.a+(Math.random()-.5)*spread;shots.push({x:m.x,y:m.y,dx:Math.cos(a),dy:Math.sin(a),d:0,dmg});texts.push({x:m.x,y:m.y-12,s:'¡PUM!',t:.3})};
       if(sees(m)){
         const d=Math.hypot(P.x-m.x,P.y-m.y);
         if(d>75)step(m,P.x,P.y,36,dt);
         m.a=Math.atan2(P.y-m.y,P.x-m.x);
         if(m.cd<=0){
-          m.cd=1.8+Math.random();const a=m.a+(Math.random()-.5)*.5;
-          shots.push({x:m.x,y:m.y,dx:Math.cos(a),dy:Math.sin(a),d:0});texts.push({x:m.x,y:m.y-12,s:'¡PUM!',t:.5});
+          if(!g.town){m.cd=1.8+Math.random();fire(.5,8)}
+          else{if(!m.burst)m.burst=3;fire(.3,9);m.cd=--m.burst?.12:3+Math.random()}
         }
       }else{
         m.cd=Math.max(m.cd,.8); // tardan en apuntar
@@ -601,8 +604,8 @@ function updateNpcs(dt){
     const f=shots[i];let end=false;
     for(let left=220*dt;left>0&&!end;left-=3){
       f.x+=f.dx*3;f.y+=f.dy*3;f.d+=3;
-      if(stops(f.x,f.y)||f.d>170)end=true;
-      else if(Math.hypot(f.x-P.x,f.y-P.y)<6){P.hp-=8;texts.push({x:P.x,y:P.y-12,s:'-8',t:1});end=true}
+      if(stops(f.x,f.y)||f.d>190)end=true;
+      else if(Math.hypot(f.x-P.x,f.y-P.y)<6){P.hp-=f.dmg;texts.push({x:P.x,y:P.y-12,s:'-'+f.dmg,t:1});end=true}
     }
     if(end)shots.splice(i,1);
   }
@@ -612,7 +615,8 @@ function hurtN(m,n){
   if(m.hp<=0){
     const r=Math.random;
     m.dead=180;holding=null;
-    m.loot=[['chatarra',2+(r()*4|0)],['municion',r()<.4?2+(r()*5|0):0],['vendaje',r()<.25?1:0]].filter(q=>q[1]);
+    m.loot=(m.g.town?[['chatarra',4+(r()*5|0)],['municion',4+(r()*7|0)],[['engranaje','muelle','tuberia'][r()*3|0],r()<.35?1:0]]:
+      [['chatarra',2+(r()*4|0)],['municion',r()<.4?2+(r()*5|0):0],['vendaje',r()<.25?1:0]]).filter(q=>q[1]);
   }
 }
 function loot(m){
@@ -629,11 +633,12 @@ function drawNpc(m,cx,cy,sel){
   if(sel){b.strokeStyle=BONE;b.strokeRect(x-9.5,y-9.5,19,19)}
   b.save();b.translate(x,y);
   if(m.dead){R(b,'#7a1c16',-9,-4,17,10);b.rotate(1.9)}else b.rotate(m.a);
-  b.drawImage(foe,-8,-8);
+  b.drawImage(foe,-8,-8);if(m.g.town)R(b,'#d8a23a',-2,-2,4,4);
   if(m.hit>0)R(b,'#ff8a75',-3,-3,6,6);
-  if(!m.dead&&m.hp<8){R(b,'#8a1410',-2,-2,3,3);if(m.hp<4)R(b,'#8a1410',1,1,4,3)}
+  const hm=m.g.hp||8;
+  if(!m.dead&&m.hp<hm){R(b,'#8a1410',-2,-2,3,3);if(m.hp<hm/2)R(b,'#8a1410',1,1,4,3)}
   b.restore();
-  if(!m.dead&&m.hp<8){R(b,'#0d0b09',x-9,y-15,18,3);R(b,'#c8382a',x-8,y-14,2*m.hp,1)}
+  if(!m.dead&&m.hp<hm){R(b,'#0d0b09',x-9,y-15,18,3);R(b,'#c8382a',x-8,y-14,16*m.hp/hm,1)}
 }
 
 /* ---------- vendaje ---------- */
@@ -651,6 +656,68 @@ function updateHeal(dt){
   if((healing-=dt)<=0){if(!--x.n)BAR[slot]=null;P.hp=Math.min(100,P.hp+10);P.bleed=0;say('+10 vida');save()}
   else msg={s:'Vendando… '+Math.ceil(healing),t:.1};
 }
+
+/* ---------- pueblo abandonado y loot de calle ---------- */
+const TW=freeNear(PX(-79.5),PY(22.2),4),TOWN=[TW.x-280,TW.y-190,560,380];
+const inTown=(x,y)=>x>TOWN[0]&&x<TOWN[0]+TOWN[2]&&y>TOWN[1]&&y<TOWN[1]+TOWN[3];
+let tseed=77;const trnd=()=>(tseed=(tseed*16807)%2147483647)/2147483647;
+const ruins=[],floors=[];
+for(const hy of [-160,80])for(const hx0 of [-260,-140,50,170]){
+  const x=TW.x+hx0,y=TW.y+hy,w=88,h=72;floors.push([x,y,w,h]);
+  for(const [sx,sy,len,hor] of [[x,y,w,1],[x,y+h-6,w,1],[x,y,h,0],[x+w-6,y,h,0]]){
+    const gap=10+(trnd()*(len-44)|0),end=len-(trnd()<.4?14:0);
+    for(const [from,to] of [[0,gap],[gap+24,end]])if(to>from)ruins.push({type:'ruina',r:hor?[sx+from,sy,to-from,6]:[sx,sy+from,6,to-from],y:hor?sy+6:sy+to});
+  }
+}
+const ruinAt=r=>ruins.some(q=>ov(r,q.r));
+for(const c of cells.values())for(let i=c.length-1;i>=0;i--)if(inTown(c[i].x,c[i].y))c.splice(i,1); // nodes conserva sus índices
+const crates=[];
+const crate=(x,y,k)=>crates.push({type:k,x,y,hp:3,back:0,shake:0});
+while(crates.length<22){
+  const x=TOWN[0]+20+trnd()*520|0,y=TOWN[1]+20+trnd()*340|0;
+  if(!ruinAt([x-9,y-9,18,18])&&!crates.some(c=>Math.hypot(c.x-x,c.y-y)<24))crate(x,y,trnd()<.5?'caja':'barril');
+}
+for(let y=30;y<MH;y+=48)for(let x=30;x<MW;x+=48){
+  const t=map[y][x],px=x*T+8,py=y*T+8;
+  if((t===2||t===4)&&trnd()<.6&&!inTown(px,py))crate(px,py,trnd()<.35?'caja':'barril');
+}
+function breakCrate(c){
+  if(!(BAR[slot]&&BAR[slot].k==='herramienta'))return say('Equipa una herramienta');
+  cool=.45;P.a=Math.atan2(c.y-P.y,c.x-P.x);c.shake=.2;
+  if(--c.hp>0)return;
+  c.back=600;holding=null;
+  const r=Math.random,n=(a,b)=>a+(r()*(b-a+1)|0),part=()=>['engranaje','muelle','tuberia'][r()*3|0];
+  const l=c.type==='barril'?[['chatarra',n(1,4)],r()<.3&&[part(),1]]:
+    [['chatarra',n(3,6)],r()<.3&&['vendaje',1],r()<.35&&['municion',n(3,8)],r()<.4&&['tela',n(3,8)],r()<.45&&[part(),n(1,2)]];
+  const left=[];let i=0;
+  for(const [k,q] of l.filter(Boolean)){
+    const got=add(k,q);if(got<q)left.push({k,n:q-got});
+    if(got)texts.push({x:c.x,y:c.y-10-9*i++,s:'+'+got+' '+k,t:1.5});
+  }
+  if(left.length){drops.push({type:'bolsa',x:c.x,y:c.y,items:left});say('Mochila llena')}
+  save();
+}
+function updateCrates(dt){
+  for(const c of crates){
+    c.shake=Math.max(0,c.shake-dt);
+    if(c.back&&(c.back=Math.max(.01,c.back-dt))<=.01&&Math.hypot(c.x-P.x,c.y-P.y)>300){c.back=0;c.hp=3}
+  }
+}
+function drawCrate(c,cx,cy,sel){
+  const x=Math.round(c.x-cx+(c.shake?Math.sin(time*60)*2:0)),y=Math.round(c.y-cy);
+  R(b,'#0004',x-8,y+3,16,4);
+  if(c.type==='barril'){R(b,'#24333a',x-6,y-10,12,15);R(b,'#4c7180',x-5,y-9,10,13);for(const j of [-7,0])R(b,RUST,x-6,y+j,12,2)}
+  else{R(b,'#2e2118',x-7,y-8,14,13);R(b,'#a5783f',x-6,y-7,12,11);R(b,'#6a4a30',x-6,y-2,12,2);R(b,'#6a4a30',x-1,y-7,2,11)}
+  if(sel){b.strokeStyle=BONE;b.strokeRect(x-9.5,y-12.5,19,20)}
+}
+function drawRuin(q,cx,cy){
+  const x=Math.round(q.r[0]-cx),y=Math.round(q.r[1]-cy),w=q.r[2],h=q.r[3];
+  R(b,'#3d332b',x,y-8,w,h+8);R(b,'#9c8468',x+1,y-7,w-2,h-1);
+  for(let i=0;i<Math.max(w,h)-4;i+=9)R(b,'#6e5c49',x+(w>h?i:1),y-7+(w>h?0:i),w>h?4:4,w>h?2:3);
+}
+/* guardia del pueblo: 3 o 4, subfusil casero */
+{const g={town:true,hp:14,men:Array.from({length:3+(Math.random()*2|0)},()=>({type:'npc'}))};
+g.men.forEach(m=>{m.g=g;npcs.push(m)});patrols.push(g);place(g,TW)}
 
 /* ---------- pantalla y controles ---------- */
 let W,H,u,S,VW,VH,buf,b,night,nx,btn,useBtn,bagBtn,buildBtn,demoBtn,panel,craftBtn,cookBtn,bowBtn,arrowBtn,bandBtn,delBtn,yesBtn,noBtn,slots=[];
@@ -729,12 +796,12 @@ const here=()=>map[P.y/T|0][P.x/T|0];
 const HEAT=80; // mismo radio que la luz de la fogata
 const freezing=()=>here()===5&&!fires.some(f=>Math.hypot(f.x-P.x,f.y-P.y)<HEAT);
 function update(dt){
-  const t=here(),z=isJuv(P.x/T,P.y/T)?'Isla de la Juventud':ZONES[t];
+  const t=here(),z=inTown(P.x,P.y)?'Pueblo Abandonado':isJuv(P.x/T,P.y/T)?'Isla de la Juventud':ZONES[t];
   if(z!==zone){zone=z;banner=3}
   banner-=dt;
   const cold=freezing();if(cold)P.hp-=dt/5;
   time+=dt;cool-=dt;msg.t-=dt;
-  updateAnimals(dt);updateNpcs(dt);updateHeal(dt);updateArrows(dt);aimT-=dt;
+  updateAnimals(dt);updateNpcs(dt);updateHeal(dt);updateCrates(dt);updateArrows(dt);aimT-=dt;
   if(P.sick>0){P.sick-=dt;P.food=Math.max(0,P.food-dt*100/360);P.water=Math.max(0,P.water-dt*100/360)}
   const L=sticks.L,A=sticks.R;
   if(L.id!==null&&Math.hypot(L.dx,L.dy)>.15){
@@ -750,6 +817,7 @@ function update(dt){
   if(holding!==null&&n&&n.type==='npc'&&!n.dead&&cool<=0){
     if(!(BAR[slot]&&BAR[slot].k==='herramienta'))say('Equipa una herramienta');else{cool=.45;P.a=Math.atan2(n.y-P.y,n.x-P.x);hurtN(n,1)}
   }
+  if(holding!==null&&n&&(n.type==='caja'||n.type==='barril')&&cool<=0)breakCrate(n);
   if(holding!==null&&n&&!n.type&&cool<=0){
     const res=n.cactus?'tela':n.tree?'madera':n.bush?'bayas':n.bottle?'agua':'piedra';
     cool=.45;
@@ -795,6 +863,8 @@ function drawWorld(){
     }else if(!map[y][x]&&(x*7+y*3+(time*2|0))%11===0)R(b,'#5d93a0',px+4,py+7,6,1);
   }
   const tg=mode?null:target();
+  const seen=(x,y,m=100)=>x>cx-m&&x<cx+VW+m&&y>cy-m&&y<cy+VH+m;
+  for(const [x,y,w,h] of floors)if(seen(x,y))R(b,'rgba(80,60,40,.35)',x-cx,y-cy,w,h);
   for(const q of builds)if(q.type==='cimiento'||q.type==='saco')piece(q,cx,cy);
   for(const q of drops){
     if(q.type==='flecha'){
@@ -817,8 +887,12 @@ function drawWorld(){
   for(const q of builds)if(q.type==='pared'||q.type==='puerta'||q.type==='cofre')list.push(q);
   for(const a of animals)if(!a.gone&&Math.abs(a.x-cx-VW/2)<VW/2+30&&Math.abs(a.y-cy-VH/2)<VH/2+30)list.push(a);
   for(const m of npcs)if(!m.gone&&Math.abs(m.x-cx-VW/2)<VW/2+20&&Math.abs(m.y-cy-VH/2)<VH/2+20)list.push(m);
+  for(const q of ruins)if(seen(q.r[0],q.r[1]))list.push(q);
+  for(const c of crates)if(!c.back&&seen(c.x,c.y,20))list.push(c);
   list.push({me:1,y:P.y});list.sort((a,c)=>a.y-c.y);
   for(const n of list){
+    if(n.type==='ruina'){drawRuin(n,cx,cy);continue}
+    if(n.type==='caja'||n.type==='barril'){drawCrate(n,cx,cy,n===tg);continue}
     if(n.type==='npc'){drawNpc(n,cx,cy,n===tg);continue}
     if(n.type==='animal'){drawAnimal(n,cx,cy,n===tg);continue}
     if(n.type){
@@ -912,6 +986,7 @@ function drawHUD(){
   g.textAlign='center';
   const mw=44*u,mh=mw*MH/MW,mx=W-mw-3*u,my=3*u;
   plate(mx-u,my-u,mw+2*u,mh+2*u);g.drawImage(mini,mx,my,mw,mh);
+  R(g,'#2e2118',mx+TW.x/WW*mw-u,my+TW.y/WH*mh-u,2*u,2*u);
   circle(mx+P.x/WW*mw,my+P.y/WH*mh,1.2*u,'#ff3b30','#fff');
   if(banner>0)label(zone,W/2,40*u,7*u,BONE);
   if(msg.t>0)label(msg.s,W/2,H-21*u,4*u,BONE);
@@ -920,7 +995,7 @@ function drawHUD(){
   if(bow())label('➶ '+count('flecha'),useBtn.x,useBtn.y+3*u,3*u,BONE);
   const n=target();
   circle(btn.x,btn.y,btn.r,holding!==null?RUST:n?'#4a3524ee':'#2a231c88',n?BONE:RUST);
-  label(n?(n.type==='npc'?(n.dead?'SAQUEAR':'ATACAR'):n.type==='flecha'?'RECOGER':n.type==='animal'?(n.dead?'DESPELLEJAR':'ATACAR'):n.type==='bolsa'?'BOLSA':n.type==='puerta'?(n.open?'CERRAR':'ABRIR'):n.type==='cofre'?'COFRE':n.cactus?'CORTAR':n.tree?'TALAR':n.bush?'BAYAS':n.bottle?'BOTELLA':'PICAR'):'ACCIÓN',btn.x,btn.y,3.8*u,n?BONE:'#8c8270');
+  label(n?(n.type==='caja'||n.type==='barril'?'ROMPER':n.type==='npc'?(n.dead?'SAQUEAR':'ATACAR'):n.type==='flecha'?'RECOGER':n.type==='animal'?(n.dead?'DESPELLEJAR':'ATACAR'):n.type==='bolsa'?'BOLSA':n.type==='puerta'?(n.open?'CERRAR':'ABRIR'):n.type==='cofre'?'COFRE':n.cactus?'CORTAR':n.tree?'TALAR':n.bush?'BAYAS':n.bottle?'BOTELLA':'PICAR'):'ACCIÓN',btn.x,btn.y,3.8*u,n?BONE:'#8c8270');
   [[sticks.L,20*u,'MOVER'],[sticks.R,W-20*u,'APUNTAR']].forEach(([s,x,name])=>{
     const on=s.id!==null,ox=on?s.ox:x,oy=on?s.oy:H-21*u;
     circle(ox,oy,12*u,'#14110e55','#d8cdb066');
@@ -937,6 +1012,9 @@ function icon(it,x,y){
   else if(it==='chatarra'){R(g,'#8c8f92',x-3*u,y-u,5*u,3*u);R(g,RUST,x,y-3*u,3*u,3*u)}
   else if(it==='municion'){for(const i of [-3,0,3])circle(x+i*u,y,1.2*u,'#8c8f92','#403d39')}
   else if(it==='vendaje'){R(g,'#eee8da',x-3*u,y-2*u,6*u,4*u);R(g,'#c8382a',x-u*.5,y-1.5*u,u,3*u);R(g,'#c8382a',x-1.5*u,y-u*.5,3*u,u)}
+  else if(it==='engranaje'){circle(x,y,2.8*u,'#b0a58c','#5c5851');circle(x,y,u,'#2a231c','#5c5851')}
+  else if(it==='muelle'){for(const j of [-3,-1,1])R(g,'#c4beb2',x-2*u,y+j*u,4*u,u)}
+  else if(it==='tuberia'){R(g,'#7f9096',x-4*u,y-u,8*u,2.5*u);R(g,'#4c5a60',x+2*u,y-2*u,2*u,4.5*u)}
   else if(it==='cuero'){R(g,'#a8743f',x-3*u,y-3*u,6*u,6*u)}
   else if(it==='herramienta'){R(g,'#d09a72',x-3*u,y+u,6*u,3*u);R(g,'#9a958c',x-3*u,y-3*u,6*u,5*u);R(g,'#c4beb2',x-2*u,y-4*u,3*u,2*u)}
   else if(it==='bayas'){circle(x-2*u,y+u,2*u,'#c03548','#5c1822');circle(x+2*u,y+u,2*u,'#c03548','#5c1822');circle(x,y-2*u,2*u,'#c03548','#5c1822')}
