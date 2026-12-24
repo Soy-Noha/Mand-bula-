@@ -87,12 +87,131 @@ function craft(){
 const dark=()=>Math.max(0,Math.min(.85,.35-Math.cos(time/120*Math.PI*2)*.7));
 let slot=0,cool=0,holding=null,texts=[],time=0;
 const blocked=(x,y)=>x<8||y<8||x>WW-8||y>WH-8||!map[y/T|0][x/T|0]||
+  builds.some(s=>solid(s)&&ov(body(x,y),rc(s)))||
   nodes.some(n=>!n.back&&!n.bush&&!n.bottle&&Math.hypot(n.x-x,n.y-y)<(n.tree?9:11));
 for(let i=0;i<nodes.length;i++)if(Math.hypot(nodes[i].x-P.x,nodes[i].y-P.y)<30)nodes.splice(i--,1);
-const target=()=>{let best=null,d=28;for(const n of nodes){const k=Math.hypot(n.x-P.x,n.y-P.y);if(!n.back&&k<d){d=k;best=n}}return best};
+const target=()=>{let best=null,d=28;for(const n of nodes){const k=Math.hypot(n.x-P.x,n.y-P.y);if(!n.back&&k<d){d=k;best=n}}for(const n of builds)if(n.type==='puerta'||n.type==='cofre'){const k=Math.hypot(n.x-P.x,n.y-P.y);if(k<d){d=k;best=n}}return best};
+
+/* ---------- construcción ---------- */
+const C=40,builds=[],COST={cimiento:10,pared:8,puerta:6,techo:8,cofre:12,saco:15};
+const NAME={cimiento:'Cimiento',pared:'Pared',puerta:'Puerta',techo:'Techo',cofre:'Cofre',saco:'Saco de dormir'};
+const RES=[['Madera','madera'],['Piedra','piedra'],['Bayas','bayas'],['Agua','agua']];
+let mode=null,open=null;
+const rc=s=>s.type==='cimiento'||s.type==='techo'?[s.cx*C,s.cy*C,C,C]:
+  s.type==='cofre'?[s.x-7,s.y-6,14,12]:s.type==='saco'?[s.x-6,s.y-10,12,20]:
+  s.h?[s.ex*C-2,s.ey*C-3,C+4,6]:[s.ex*C-3,s.ey*C-2,6,C+4];
+const ov=(a,c)=>a[0]<c[0]+c[2]&&a[0]+a[2]>c[0]&&a[1]<c[1]+c[3]&&a[1]+a[3]>c[1];
+const body=(x=P.x,y=P.y)=>[x-4,y-4,8,8];
+const solid=s=>s.type==='pared'||s.type==='cofre'||(s.type==='puerta'&&!s.open);
+const cell=(type,cx,cy)=>builds.find(s=>s.type===type&&s.cx===cx&&s.cy===cy);
+const found=(x,y)=>cell('cimiento',Math.floor(x/C),Math.floor(y/C));
+const edges=(x,y)=>[[x,y,1],[x,y+1,1],[x,y,0],[x+1,y,0]];
+const wallAt=(ex,ey,h)=>builds.find(s=>(s.type==='pared'||s.type==='puerta')&&s.ex===ex&&s.ey===ey&&!!s.h===!!h);
+function ghost(){
+  const c=Math.cos(P.a),n=Math.sin(P.a),fx=P.x+22*c,fy=P.y+22*n,type=mode,g={type};
+  if(type==='cimiento'||type==='techo'){
+    g.cx=Math.floor(fx/C);g.cy=Math.floor(fy/C);
+    const x=Math.floor(P.x/C),y=Math.floor(P.y/C);
+    if(type==='techo'&&cell('cimiento',x,y)&&!cell('techo',x,y)){g.cx=x;g.cy=y}
+  }else if(type==='pared'||type==='puerta'){
+    g.h=Math.abs(n)>=Math.abs(c);
+    g.ex=g.h?Math.floor(P.x/C):Math.round((P.x+18*c)/C);
+    g.ey=g.h?Math.round((P.y+18*n)/C):Math.floor(P.y/C);
+  }else{const d=type==='saco'?3:12;g.x=Math.round((P.x+d*c)/2)*2;g.y=Math.round((P.y+d*n)/2)*2}
+  const r=rc(g);
+  if(g.x===undefined){g.x=r[0]+r[2]/2;g.y=r[1]+r[3]/2}
+  const land=[[0,0],[1,0],[0,1],[1,1]].every(([i,j])=>{const x=(r[0]+i*(r[2]-1))/T|0,y=(r[1]+j*(r[3]-1))/T|0;return map[y]&&map[y][x]});
+  const clear=()=>!nodes.some(m=>(!m.back||m.bush)&&ov(r,[m.x-6,m.y-6,12,12]))&&!fires.some(f=>ov(r,[f.x-6,f.y-6,12,12]));
+  let ok;
+  if(type==='cimiento')ok=land&&!cell(type,g.cx,g.cy)&&clear();
+  else if(type==='techo')ok=!!cell('cimiento',g.cx,g.cy)&&!cell(type,g.cx,g.cy)&&edges(g.cx,g.cy).some(e=>wallAt(...e));
+  else if(type==='pared'||type==='puerta')ok=!!(cell('cimiento',g.ex,g.ey)||cell('cimiento',g.ex-(g.h?0:1),g.ey-(g.h?1:0)))&&
+    !wallAt(g.ex,g.ey,g.h)&&!ov(r,body())&&!builds.some(s=>(s.type==='cofre'||s.type==='saco')&&ov(r,rc(s)));
+  else ok=land&&clear()&&(type==='saco'||!ov(r,body()))&&!builds.some(s=>s.type!=='cimiento'&&s.type!=='techo'&&ov(r,rc(s)));
+  g.ok=ok&&inv.madera>=COST[type];
+  return g;
+}
+function victim(){
+  const q=[P.x+18*Math.cos(P.a)-8,P.y+18*Math.sin(P.a)-8,16,16];
+  const rank={techo:0,cofre:1,saco:1,pared:2,puerta:2,cimiento:3};
+  return builds.filter(s=>ov(q,rc(s))||(s.type==='techo'&&ov(body(),rc(s)))).sort((a,c)=>rank[a.type]-rank[c.type])[0];
+}
+function confirm2(){
+  if(mode==='demoler'){
+    const v=victim();if(!v)return say('No hay pieza delante');
+    if(v.type==='cofre'&&Object.values(v.inv).some(n=>n))return say('Vacía el cofre primero');
+    if(v.type==='cimiento'&&(cell('techo',v.cx,v.cy)||edges(v.cx,v.cy).some(e=>wallAt(...e))))return say('Quita antes paredes y techo');
+    builds.splice(builds.indexOf(v),1);const q=COST[v.type]/2|0;inv.madera+=q;return say('+'+q+' madera');
+  }
+  const g=ghost();
+  if(!g.ok)return say(inv.madera<COST[mode]?'Necesitas '+COST[mode]+' de madera':'Aquí no se puede');
+  delete g.ok;inv.madera-=COST[mode];
+  if(mode==='cofre')g.inv={madera:0,piedra:0,bayas:0,agua:0};
+  if(mode==='saco')say('Reaparecerás aquí');
+  builds.push(g);
+}
+const menuBtn=i=>({x:panel.x+(4+(i%2)*37)*u,y:panel.y+(14+(i/2|0)*19)*u,w:35*u,h:17*u});
+const moveBtn=(i,j)=>({x:panel.x+(36+j*22)*u,y:panel.y+(15+i*13)*u,w:20*u,h:11*u});
+function ui(p,inside){
+  const near=c=>Math.hypot(p.x-c.x,p.y-c.y)<c.r*1.3;
+  if(open){
+    if(!inside(panel)||(p.x>panel.x+panel.w-12*u&&p.y<panel.y+12*u))open=null;
+    else if(open==='menu')Object.keys(COST).forEach((k,i)=>{if(inside(menuBtn(i))){mode=k;open=null}});
+    else RES.forEach(([,k],i)=>[0,1].forEach(j=>{
+      if(!inside(moveBtn(i,j)))return;
+      const from=j?open.inv:inv,to=j?inv:open.inv,q=Math.min(5,from[k]);from[k]-=q;to[k]+=q;
+    }));
+    return true;
+  }
+  if(bag)return false;
+  const hit=inside(buildBtn)?'menu':inside(demoBtn)?'demoler':null;
+  if(hit){
+    holding=null;
+    if(hit==='menu'){open='menu';mode=null;sticks.L.id=sticks.R.id=null}else mode=mode===hit?null:hit;
+    return true;
+  }
+  if(mode&&near(btn)){confirm2();return true}
+  if(mode&&near(useBtn)){mode=null;return true}
+  return false;
+}
+function piece(s,cx,cy){
+  let [x,y,w,h]=rc(s);x=Math.round(x-cx);y=Math.round(y-cy);
+  if(s.type==='cimiento'){R(b,'#4a3c2a',x,y,w,h);R(b,'#8a7452',x+1,y+1,w-2,h-2);for(let i=8;i<h;i+=8)R(b,'#6b593e',x+1,y+i,w-2,1)}
+  else if(s.type==='techo'){R(b,'#2e2118',x-3,y-3,w+6,h+6);for(let i=-2;i<h+2;i+=6)R(b,'#6a4a30',x-2,y+i,w+4,4)}
+  else if(s.type==='pared'){R(b,'#2e2118',x,y-4,w,h+4);R(b,'#8a6238',x+1,y-3,w-2,h-1)}
+  else if(s.type==='puerta'){
+    if(!s.open){R(b,'#2e2118',x,y-4,w,h+4);R(b,'#a5552f',x+1,y-3,w-2,h-1);R(b,BONE,x+(w>>1),y+(h>>1)-3,2,2)}
+    else{R(b,'#2e2118',x,y-4,6,6);R(b,'#2e2118',x+w-6,y+h-6,6,6);R(b,'#a5552f',x,y,s.h?4:18,s.h?18:4)}
+  }else if(s.type==='cofre'){R(b,'#2e2118',x,y,w,h);R(b,'#9a6a35',x+1,y+1,w-2,h-2);R(b,'#3a2a1a',x+1,y+5,w-2,1);R(b,BONE,x+6,y+4,2,3)}
+  else{R(b,'#33472f',x,y,w,h);R(b,'#5d7a52',x+1,y+6,w-2,h-7);R(b,BONE,x+2,y+1,w-4,4)}
+}
+function button(r,text,sub,on){
+  R(g,on===false?'#3a332b':RUST,r.x,r.y,r.w,r.h);g.textAlign='center';
+  label(text,r.x+r.w/2,r.y+r.h*(sub?.35:.5),3.4*u,BONE);
+  if(sub)label(sub,r.x+r.w/2,r.y+r.h*.72,3*u,'#f0c890');
+}
+function drawBuild(){
+  plate(buildBtn.x,buildBtn.y,buildBtn.w,buildBtn.h);plate(demoBtn.x,demoBtn.y,demoBtn.w,demoBtn.h,mode==='demoler');
+  g.textAlign='center';
+  label('🔨',buildBtn.x+6*u,buildBtn.y+5.5*u,6*u,BONE);label('🧨',demoBtn.x+6*u,demoBtn.y+5.5*u,6*u,BONE);
+  if(mode){
+    circle(btn.x,btn.y,btn.r,mode==='demoler'?'#8a2f22':'#3f6a30',BONE);label(mode==='demoler'?'DEMOLER':'PONER',btn.x,btn.y,3.6*u,BONE);
+    circle(useBtn.x,useBtn.y,useBtn.r,DIRT,BONE);label('SALIR',useBtn.x,useBtn.y,3.5*u,BONE);
+    label(mode==='demoler'?'Apunta a la pieza':NAME[mode]+' ('+COST[mode]+' madera)',W/2,14*u,3.5*u,BONE);
+  }
+  if(!open)return;
+  const q=panel;R(g,'#0009',0,0,W,H);plate(q.x,q.y,q.w,q.h);g.textAlign='center';
+  label(open==='menu'?'Construir':'Cofre',W/2,q.y+7*u,5*u,BONE);label('✕',q.x+q.w-6*u,q.y+7*u,5*u,'#b8653a');
+  if(open==='menu')Object.keys(COST).forEach((k,i)=>button(menuBtn(i),NAME[k],COST[k]+' madera',inv.madera>=COST[k]));
+  else RES.forEach(([name,k],i)=>{
+    const y=moveBtn(i,0).y;g.textAlign='left';
+    label(name,q.x+4*u,y+3*u,3.6*u,BONE);label('tú '+inv[k]+' · caja '+open.inv[k],q.x+4*u,y+8*u,2.8*u,'#b8ad92');
+    button(moveBtn(i,0),'Guardar 5',null,inv[k]>0);button(moveBtn(i,1),'Sacar 5',null,open.inv[k]>0);
+  });
+}
 
 /* ---------- pantalla y controles ---------- */
-let W,H,u,S,VW,VH,buf,b,night,nx,btn,useBtn,bagBtn,panel,craftBtn,slots=[];
+let W,H,u,S,VW,VH,buf,b,night,nx,btn,useBtn,bagBtn,buildBtn,demoBtn,panel,craftBtn,slots=[];
 function resize(){
   const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);
   W=cv.width=r.width*d|0;H=cv.height=r.height*d|0;u=H/100;
@@ -101,6 +220,7 @@ function resize(){
   [night,nx]=mk(VW,VH);
   btn={x:W-17*u,y:H-52*u,r:10*u};useBtn={x:W-41*u,y:H-44*u,r:8*u};
   bagBtn={x:W-14*u,y:14*u,w:12*u,h:11*u};
+  buildBtn={x:W-28*u,y:14*u,w:12*u,h:11*u};demoBtn={x:W-42*u,y:14*u,w:12*u,h:11*u};
   panel={x:W/2-40*u,y:8*u,w:80*u,h:74*u};
   craftBtn={x:W/2-32*u,y:61*u,w:64*u,h:13*u};
   slots=[0,1,2,3,4,5].map(i=>({x:W/2+(i-3)*13*u+.5*u,y:H-15*u,s:12*u}));
@@ -112,6 +232,7 @@ const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault();const p=pos(e);
   const inside=r=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;
+  if(ui(p,inside))return;
   if(bag){
     if(inside(craftBtn))craft();
     else if(!inside(panel)||(p.x>panel.x+panel.w-12*u&&p.y<panel.y+12*u))bag=false;
@@ -119,7 +240,13 @@ cv.addEventListener('pointerdown',e=>{
   }
   if(inside(bagBtn)){bag=true;holding=null;sticks.L.id=sticks.R.id=null;return}
   if(Math.hypot(p.x-useBtn.x,p.y-useBtn.y)<useBtn.r*1.2){use();return}
-  if(Math.hypot(p.x-btn.x,p.y-btn.y)<btn.r*1.3){holding=e.pointerId;return}
+  if(Math.hypot(p.x-btn.x,p.y-btn.y)<btn.r*1.3){
+    const n=target();
+    if(n&&n.type==='cofre'){open=n;sticks.L.id=sticks.R.id=null}
+    else if(n&&n.type==='puerta'){if(n.open&&ov(body(),rc(n)))say('Sal del marco');else n.open=!n.open}
+    else holding=e.pointerId;
+    return;
+  }
   const i=slots.findIndex(s=>p.x>=s.x&&p.x<=s.x+s.s&&p.y>=s.y);
   if(i>=0){slot=i;return}
   const s=p.x<W/2?sticks.L:sticks.R;
@@ -154,7 +281,7 @@ function update(dt){
   if(A.id!==null&&Math.hypot(A.dx,A.dy)>.2)P.a=Math.atan2(A.dy,A.dx);
 
   const n=target();
-  if(holding!==null&&n&&cool<=0){
+  if(holding!==null&&n&&!n.type&&cool<=0){
     cool=.45;n.shake=.2;n.hp--;
     P.a=Math.atan2(n.y-P.y,n.x-P.x);
     const what=n.tree?'madera':n.bush?'bayas':n.bottle?'agua':'piedra';
@@ -165,13 +292,13 @@ function update(dt){
   for(const m of nodes){
     m.shake=Math.max(0,m.shake-dt);
     if(m.back&&(m.back-=dt)<=0){
-      if(Math.hypot(m.x-P.x,m.y-P.y)<60)m.back=5;else{m.back=0;m.hp=4}
+      if(Math.hypot(m.x-P.x,m.y-P.y)<60||found(m.x,m.y))m.back=5;else{m.back=0;m.hp=4}
     }
   }
   texts=texts.filter(t=>(t.t-=dt)>0);
   P.food=Math.max(0,P.food-dt*.4);P.water=Math.max(0,P.water-dt*.55);
   if(!P.food||!P.water)P.hp-=dt*.8;else if(P.food>30&&P.water>30)P.hp=Math.min(100,P.hp+dt*.5);
-  if(P.hp<=0)Object.assign(P,{x:WW/2,y:29*T,hp:100,food:100,water:100});
+  if(P.hp<=0){const bed=[...builds].reverse().find(q=>q.type==='saco');Object.assign(P,{x:bed?bed.x:WW/2,y:bed?bed.y:29*T,hp:100,food:100,water:100});}
 }
 
 /* ---------- dibujo ---------- */
@@ -185,15 +312,22 @@ function drawWorld(){
     if(y&&map[y-1][x])R(b,'#cfe0d8',px,py+(Math.sin(time*2+x)*2+2|0),T,2);
     else if((x*7+y*3+(time*2|0))%11===0)R(b,'#5d93a0',px+4,py+7,6,1);
   }
-  const tg=target();
+  const tg=mode?null:target();
+  for(const q of builds)if(q.type==='cimiento'||q.type==='saco')piece(q,cx,cy);
   const list=nodes.filter(n=>(!n.back||n.bush)&&Math.abs(n.x-P.x)<VW&&Math.abs(n.y-P.y)<VH);
   for(const f of fires){
     const x=Math.round(f.x-cx),y=Math.round(f.y-cy),k=(time*10|0)%3;
     R(b,'#6d6962',x-7,y+1,14,4);R(b,'#3b2a1b',x-5,y,10,3);
     R(b,'#c2461f',x-4,y-5-k,8,6+k);R(b,'#f0902a',x-2,y-7+k,5,7-k);R(b,'#ffe08a',x-1,y-3,2,3);
   }
+  for(const q of builds)if(q.type==='pared'||q.type==='puerta'||q.type==='cofre')list.push(q);
   list.push({me:1,y:P.y});list.sort((a,c)=>a.y-c.y);
   for(const n of list){
+    if(n.type){
+      piece(n,cx,cy);
+      if(n===tg){const r=rc(n);b.strokeStyle=BONE;b.strokeRect(r[0]-cx-.5,r[1]-cy-4.5,r[2]+1,r[3]+5)}
+      continue;
+    }
     if(n.me){
       const x=Math.round(P.x-cx),y=Math.round(P.y-cy),k=Math.round(Math.sin(P.step)*3);
       R(b,'#0004',x-6,y+3,12,4);
@@ -215,6 +349,13 @@ function drawWorld(){
     }else if(n.bottle){
       R(b,'#1c3a44',x-3,y-7,7,11);R(b,'#8fd0dc',x-2,y-6,5,9);R(b,'#d8cdb0',x-1,y-10,3,3);R(b,'#fff',x-1,y-4,1,5);
     }else b.drawImage(rockImg,x-10,y-10);
+  }
+  for(const q of builds)if(q.type==='techo'){
+    b.globalAlpha=ov(body(),rc(q))?.18:1;piece(q,cx,cy);b.globalAlpha=1;
+  }
+  if(mode){
+    const q=mode==='demoler'?victim():ghost();
+    if(q){const r=rc(q);R(b,mode!=='demoler'&&q.ok?'rgba(80,230,100,.55)':'rgba(230,60,50,.55)',Math.round(r[0]-cx),Math.round(r[1]-cy),r[2],r[3])}
   }
   // noche y luz
   const d=dark();
@@ -274,6 +415,7 @@ function drawHUD(){
     circle(ox+(on?s.dx*11*u:0),oy+(on?s.dy*11*u:0),5.5*u,'#8a4527cc',BONE);
     if(!on)label(name,ox,oy+15*u,3*u,BONE);
   });
+  drawBuild();
   if(bag)drawBag();
 }
 function icon(it,x,y){
